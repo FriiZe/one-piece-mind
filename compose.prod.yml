@@ -1,0 +1,36 @@
+# Production sur le VPS (le docker-compose.yml voisin ne sert qu'à la base locale
+# de développement) :
+#
+#   docker compose -f compose.prod.yml up -d --build
+#
+# Le site n'expose aucun port : le Caddy du VPS (repo one-piece-league), branché
+# sur le même réseau `edge`, lui relaie www.one-piece-mind.com et gère le HTTPS.
+# Les variables de production sont dans `.env`, à côté de ce fichier sur le VPS.
+
+name: one-piece-mind
+
+services:
+  app:
+    build:
+      context: .
+      secrets:
+        - env
+    env_file: .env
+    restart: unless-stopped
+    networks:
+      edge:
+        aliases:
+          - one-piece-mind
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  env:
+    file: .env
+
+networks:
+  edge:
+    external: true

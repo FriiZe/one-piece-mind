@@ -1,0 +1,21 @@
+# Ce que `docker build` n'envoie pas : dépendances et builds locaux, réglages
+# locaux (les variables de production arrivent par compose.prod.yml), et ce
+# qui est régénéré ou inutile au build.
+.git
+.github
+.claude
+.vercel
+.next
+node_modules
+.env
+.env.*
+!.env.example
+/data/raw
+/src/generated
+/assets
+/tests
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+*.log

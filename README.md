@@ -146,21 +146,25 @@ src/components/multi/     page d'accueil du multijoueur et écran du salon
 
 ### Mise en production
 
-Le site est déployé sur Vercel (projet `one-piece-mind`, https://one-piece-mind.vercel.app) :
+Le site tourne sur un VPS (https://www.one-piece-mind.com), dans un conteneur Docker (`Dockerfile`, `compose.prod.yml`). Chaque `git push` sur `main` le redéploie (`.github/workflows/deploy.yml`) : le code est copié sur le VPS, l'image est reconstruite et le conteneur relancé.
+
+- **Reverse proxy** : le conteneur n'expose aucun port. Le Caddy du VPS (repo `one-piece-league`, fin de `apps/web/Caddyfile`) lui relaie `www.one-piece-mind.com` par le réseau Docker partagé `edge`, gère le certificat HTTPS et renvoie `one-piece-mind.com` vers `www`.
+- **Variables de production** : dans `~/one-piece-mind/.env` sur le VPS, jamais dans le repo ni écrasé par un déploiement. Il est lu au build (les `NEXT_PUBLIC_*` sont inscrites dans le code du navigateur) et au démarrage.
+- **Adresse du site** : `NEXT_PUBLIC_SITE_URL="https://www.one-piece-mind.com"`, obligatoire : liens canoniques, plan du site et images de partage en dépendent.
+- **Base de données** : Neon (`one-piece-mind-db`, région de Francfort), créée depuis le Marketplace Vercel et toujours gérée là-bas : ne pas supprimer ce stockage ni le projet Vercel tant que la base n'a pas été déplacée. `DATABASE_URL` (connexion groupée) sert au site, `DATABASE_URL_UNPOOLED` (connexion directe) aux migrations.
+- **Migrations** : appliquées à chaque démarrage du conteneur (`prisma migrate deploy`). Rien à lancer à la main.
+- **Administrateurs** : `ADMIN_USERNAMES` (pseudos séparés par des virgules) pour modérer les quiz de la communauté et ouvrir l'administration (`/admin`).
+- **Notifications push** : `NEXT_PUBLIC_VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY`, une paire tirée avec `npx web-push generate-vapid-keys`. Sans elles, le site fonctionne sans notifications push. En changer désabonne tous les appareils.
+- **Secrets GitHub** du déploiement : `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS` (détail en tête du workflow).
+
+Sur le VPS, dans `~/one-piece-mind` :
 
 ```bash
-npx vercel --prod
+docker compose -f compose.prod.yml ps             # état du conteneur
+docker compose -f compose.prod.yml logs -f app    # logs du site
 ```
 
-- **Base de données** : Neon, créée depuis le Marketplace Vercel (`one-piece-mind-db`, région de Francfort), branchée sur l'environnement de production. Vercel fournit `DATABASE_URL` (connexion groupée, utilisée par le site) et `DATABASE_URL_UNPOOLED` (connexion directe, utilisée par les migrations).
-- **Migrations** : appliquées pendant le build de production (`scripts/db/migrate-on-deploy.mjs`). Rien à lancer à la main.
-- **Région** : les fonctions tournent à Francfort (`vercel.json`), à côté de la base.
-- **Réglages locaux** : `.vercelignore` empêche l'envoi de `.env`, que la CLI n'écarte pas d'elle-même.
-- **Administrateurs** : `ADMIN_USERNAMES` (pseudos séparés par des virgules) est à définir dans les variables d'environnement de production pour modérer les quiz de la communauté et ouvrir l'administration (`/admin`).
-- **Notifications push** : `NEXT_PUBLIC_VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY`, une paire tirée avec `npx web-push generate-vapid-keys`, à définir avant le build (la clé publique est inscrite dans le code du navigateur). Sans elles, le site fonctionne sans notifications push. En changer désabonne tous les appareils.
-- **Adresse du site** : déduite du domaine de production ; `NEXT_PUBLIC_SITE_URL` ne sert qu'à en imposer une autre (domaine personnalisé).
-
-Les préversions et le poste de développement ne sont pas reliés à la base de production : les préversions tournent en mode invité, le développement sur la base Docker locale.
+Le site a d'abord été hébergé sur Vercel (`npx vercel --prod`) ; `vercel.json`, `.vercelignore` et `scripts/db/migrate-on-deploy.mjs` en restent, sans effet sur le VPS. Le poste de développement n'est pas relié à la base de production : il tourne sur la base Docker locale.
 
 ## Classé, raid, marché et cosmétiques
 

@@ -1,0 +1,65 @@
+name: Deploy to VPS
+
+# Copie le code sur le VPS puis reconstruit et relance le conteneur du site.
+# Secrets requis (Settings → Secrets and variables → Actions) :
+#   VPS_HOST         adresse IP ou nom d'hôte du VPS
+#   VPS_USER         utilisateur SSH de déploiement (membre du groupe docker)
+#   VPS_SSH_KEY      clé privée SSH de cet utilisateur
+#   VPS_KNOWN_HOSTS  sortie de `ssh-keyscan -t ed25519 <VPS_HOST>`
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: one-piece-mind # relatif au dossier personnel de VPS_USER
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy sources
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          # `.env` (variables de production) vit uniquement sur le VPS : jamais écrasé ni supprimé.
+          rsync -az --delete \
+            --exclude='.git/' --exclude='.github/' --exclude='.env' \
+            ./ "$TARGET:$APP_DIR/"
+
+      - name: Build and restart
+        env:
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          ssh "$TARGET" bash -s <<EOF
+          set -euo pipefail
+          cd "$APP_DIR"
+          if [ ! -f .env ]; then
+            echo "Fichier .env manquant sur le VPS (voir le README, « Mise en production »)" >&2
+            exit 1
+          fi
+          docker network inspect edge >/dev/null 2>&1 || docker network create edge
+          docker compose -f compose.prod.yml up -d --build --remove-orphans
+          docker image prune -f
+          EOF

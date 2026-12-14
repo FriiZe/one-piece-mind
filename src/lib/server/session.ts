@@ -86,7 +86,7 @@ export async function destroySession(): Promise<void> {
   store.delete(COOKIE);
 }
 
-/** Adresse du visiteur, pour limiter les tentatives. Derrière Vercel, elle est dans `x-forwarded-for`. */
+/** Adresse du visiteur, pour limiter les tentatives. Le reverse proxy (Caddy) la transmet dans `x-forwarded-for`. */
 export async function clientAddress(): Promise<string> {
   const forwarded = (await headers()).get("x-forwarded-for");
   return forwarded?.split(",")[0].trim() || "local";
